@@ -1,0 +1,10 @@
+# Core dependencies
+selenium
+undetected-chromedriver
+webdriver-manager
+mysql-connector-python
+python-dotenv
+setuptools             # Required: provides distutils for undetected-chromedriver on Python 3.12+
+
+# Docker: Flask API for n8n integration
+flask

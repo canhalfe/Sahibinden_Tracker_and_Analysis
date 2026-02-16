@@ -1,0 +1,97 @@
+# =====================================================
+# SAHIBINDEN.COM VEHICLE PRICE TRACKER
+# Docker Compose - All services in one command
+# Usage: docker compose up -d
+# =====================================================
+
+services:
+
+  # ----- 1. MySQL Database -----
+  # Stores all listing data, price history, and daily summaries.
+  # On first start, automatically runs the SQL schema script.
+  mysql:
+    image: mysql:8.0
+    container_name: tracker-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME}
+    ports:
+      - "3307:3306"          # 3307 externally (3306 is used by local MySQL)
+    volumes:
+      - mysql_data:/var/lib/mysql                                           # Persistent data
+      - ./sql/01_create_database.sql:/docker-entrypoint-initdb.d/01.sql    # Auto-run on first start
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - tracker-net
+
+  # ----- 2. Python Scraper (all-in-one) -----
+  # Includes: Chrome + undetected-chromedriver + noVNC + Flask API
+  # - noVNC on port 7900: see the browser and solve CAPTCHAs
+  # - Flask API on port 5000: n8n triggers scraping via HTTP
+  # - undetected-chromedriver: bypasses Cloudflare detection
+  scraper:
+    image: tracker-scraper
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: tracker-scraper
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      - DB_HOST=mysql        # Inside Docker, MySQL is at hostname "mysql"
+      - DB_PORT=3306
+      - DB_NAME=${DB_NAME}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - SE_VNC_NO_PASSWORD=1
+      - SE_SCREEN_WIDTH=1920
+      - SE_SCREEN_HEIGHT=1080
+      - CHROME_PROFILE_DIR=/app/chrome-profile   # Persistent browser profile
+    shm_size: "2g"           # Shared memory - prevents Chrome crashes
+    volumes:
+      - ./logs:/app/logs             # Log files accessible from host
+      - chrome_profile:/app/chrome-profile   # Persistent Chrome cookies & session
+    ports:
+      - "5000:5000"          # Flask API (n8n triggers scraping)
+      - "7900:7900"          # noVNC (view browser / solve CAPTCHAs)
+    networks:
+      - tracker-net
+
+  # ----- 3. n8n Workflow Automation -----
+  # Triggers the scraper on a daily schedule.
+  # Open http://localhost:5678 to manage workflows.
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: tracker-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - GENERIC_TIMEZONE=Europe/Istanbul
+      - TZ=Europe/Istanbul
+    volumes:
+      - n8n_data:/home/node/.n8n    # Persistent workflow data
+    depends_on:
+      - mysql
+    networks:
+      - tracker-net
+
+# ----- Persistent Volumes -----
+# Data survives even if containers are deleted
+volumes:
+  mysql_data:        # MySQL database files
+  n8n_data:          # n8n workflows and settings
+  chrome_profile:    # Chrome cookies, local storage, session data
+
+# ----- Network -----
+# All services communicate on this private network
+networks:
+  tracker-net:
+    driver: bridge

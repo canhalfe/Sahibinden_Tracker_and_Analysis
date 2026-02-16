@@ -1,0 +1,28 @@
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+.env
+
+# Logs (mounted as volume, not copied)
+logs/
+
+# IDE
+.vscode
+.cursor
+*.code-workspace
+
+# Windows
+*.bat
+Thumbs.db
+
+# Docs & misc
+*.md
+test_page.html
+*.log
+6b6b4594-6cff-48fe-a4c4-1df397cf5a92.txt
+sql/
